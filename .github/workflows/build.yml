@@ -1,0 +1,80 @@
+name: Build Code Lyrics
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+
+env:
+  FLUTTER_VERSION: "3.50.1"
+
+jobs:
+  build-android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo icon placeholder nếu thiếu
+        run: python3 tools/gen_icons.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code-lyrics-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  build-windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo icon placeholder nếu thiếu
+        run: python tools/gen_icons.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Zip Windows build
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath code-lyrics-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code-lyrics-windows
+          path: code-lyrics-windows.zip
+
+  build-ios:
+    name: iOS unsigned IPA (TrollStore Lite)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo icon placeholder nếu thiếu
+        run: python3 tools/gen_icons.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          architecture: arm64
+      - run: flutter pub get
+      - name: Build iOS unsigned
+        run: flutter build ios --release --no-codesign
+      - name: Package IPA
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa && zip -r ../code-lyrics-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: code-lyrics-ios-unsigned-ipa
+          path: build/ios/code-lyrics-unsigned.ipa
